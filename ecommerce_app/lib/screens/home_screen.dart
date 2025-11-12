@@ -1,87 +1,175 @@
-// Part 1: Imports
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:ecommerce_app/screens/order_history_screen.dart';
+import 'package:ecommerce_app/screens/profile_screen.dart';
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart'; // 1. ADD THIS IMPORT
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:ecommerce_app/screens/admin_panel_screen.dart';
 import 'package:ecommerce_app/widgets/product_card.dart';
 import 'package:ecommerce_app/screens/product_detail_screen.dart';
-import 'package:ecommerce_app/providers/cart_provider.dart'; // 1. ADD THIS
-import 'package:ecommerce_app/screens/cart_screen.dart'; // 2. ADD THIS
-import 'package:provider/provider.dart'; // 3. ADD THIS
+import 'package:ecommerce_app/screens/cart_screen.dart';
+import 'package:ecommerce_app/providers/cart_provider.dart';
+import 'package:provider/provider.dart';
+import 'package:ecommerce_app/screens/chat_screen.dart';
+import 'package:ecommerce_app/widgets/notification_icon.dart';
 
 
-// Part 2: Widget Definition
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
+
 class _HomeScreenState extends State<HomeScreen> {
-  // 1. A state variable to hold the user's role. Default to 'user'.
   String _userRole = 'user';
-  // 2. Get the current user from Firebase Auth
   final User? _currentUser = FirebaseAuth.instance.currentUser;
-  // 3. This function runs ONCE when the screen is first created
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+
+  String _searchQuery = '';
+  final TextEditingController _searchController = TextEditingController();
+
+  double? _minPriceFilter;
+  double? _maxPriceFilter;
+  final TextEditingController _minPriceController = TextEditingController();
+  final TextEditingController _maxPriceController = TextEditingController();
+
+
   @override
   void initState() {
     super.initState();
-    // 4. Call our function to get the role as soon as the screen loads
     _fetchUserRole();
+
+    _searchController.addListener(_onSearchChanged);
+    _minPriceController.addListener(_onMinPriceChanged);
+    _maxPriceController.addListener(_onMaxPriceChanged);
   }
 
-  // 5. This is our new function to get data from Firestore
+  @override
+  void dispose() {
+    _searchController.removeListener(_onSearchChanged);
+    _searchController.dispose();
+    _minPriceController.removeListener(_onMinPriceChanged);
+    _minPriceController.dispose();
+    _maxPriceController.removeListener(_onMaxPriceChanged);
+    _maxPriceController.dispose();
+    super.dispose();
+  }
+
+  void _onSearchChanged() {
+    final newQuery = _searchController.text.toLowerCase();
+    if (newQuery != _searchQuery) {
+      setState(() {
+        _searchQuery = newQuery;
+      });
+    }
+  }
+
+  void _onMinPriceChanged() {
+    final text = _minPriceController.text.trim();
+    final newMin = double.tryParse(text);
+    if (newMin != _minPriceFilter) {
+      setState(() {
+        _minPriceFilter = newMin;
+      });
+    }
+  }
+
+  void _onMaxPriceChanged() {
+    final text = _maxPriceController.text.trim();
+    final newMax = double.tryParse(text);
+    if (newMax != _maxPriceFilter) {
+      setState(() {
+        _maxPriceFilter = newMax;
+      });
+    }
+  }
+
   Future<void> _fetchUserRole() async {
-    // 6. If no one is logged in, do nothing
     if (_currentUser == null) return;
-    try {
-      // 7. Go to the 'users' collection, find the document
-      //    matching the current user's ID
-      final doc = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(_currentUser!.uid)
-          .get();
+    final doc = await FirebaseFirestore.instance
+        .collection('users')
+        .doc(_currentUser!.uid)
+        .get();
+    if (doc.exists && doc.data() != null) {
+      setState(() {
+        _userRole = doc.data()!['role'];
+      });
+    }
+  }
 
-      // 8. If the document exists...
-      if (doc.exists && doc.data() != null) {
-        // 9. ...call setState() to save the role to our variable
-        setState(() {
-          _userRole = doc.data()!['role'];
-        });
-      }
-    } catch (e) {
-      print("Error fetching user role: $e");
-      // If there's an error, they'll just keep the 'user' role
-    }
-  }
-  // 10. Move the _signOut function inside this class
   Future<void> _signOut() async {
-    try {
-      await FirebaseAuth.instance.signOut();
-    } catch (e) {
-      print('Error signing out: $e');
-    }
+    await FirebaseAuth.instance.signOut();
   }
+
+  Widget _buildCustomPriceFilter() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(left: 8.0, bottom: 4.0, top: 8.0),
+            child: Text(
+              'Price Range',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+            ),
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _minPriceController,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    labelText: 'Min Price',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8.0),
+              Expanded(
+                child: TextField(
+                  controller: _maxPriceController,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    labelText: 'Max Price',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const Divider(height: 16),
+        ],
+      ),
+    );
+  }
+
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(_currentUser != null ? 'Welcome, ${_currentUser!.email}' : 'Home'),
+        title: Row(
+          children: [
+            Text(_currentUser != null ? 'Welcome!' : 'Home'),
+            Image.asset(
+              'assets/images/splash_logo.png',
+              height: 40,
+            ),
+          ],
+        ),
         actions: [
           Consumer<CartProvider>(
-            // 2. The "builder" function rebuilds *only* the icon
             builder: (context, cart, child) {
-              // 3. The "Badge" widget adds a small label
               return Badge(
-                // 4. Get the count from the provider
                 label: Text(cart.itemCount.toString()),
-                // 5. Only show the badge if the count is > 0
                 isLabelVisible: cart.itemCount > 0,
-                // 6. This is the child (our icon button)
                 child: IconButton(
                   icon: const Icon(Icons.shopping_cart),
                   onPressed: () {
-                    // 7. Navigate to the CartScreen
                     Navigator.of(context).push(
                       MaterialPageRoute(
                         builder: (context) => const CartScreen(),
@@ -92,13 +180,23 @@ class _HomeScreenState extends State<HomeScreen> {
               );
             },
           ),
-
+          const NotificationIcon(),
+          IconButton(
+            icon: const Icon(Icons.receipt_long),
+            tooltip: 'My Orders',
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (context) => const OrderHistoryScreen(),
+                ),
+              );
+            },
+          ),
           if (_userRole == 'admin')
             IconButton(
               icon: const Icon(Icons.admin_panel_settings),
               tooltip: 'Admin Panel',
               onPressed: () {
-                // 3. This is why we imported admin_panel_screen.dart
                 Navigator.of(context).push(
                   MaterialPageRoute(
                     builder: (context) => const AdminPanelScreen(),
@@ -106,94 +204,157 @@ class _HomeScreenState extends State<HomeScreen> {
                 );
               },
             ),
-
-          // 1. Add an IconButton to the AppBar
           IconButton(
-            icon: const Icon(Icons.logout),
-            tooltip: 'Logout',
-            onPressed: _signOut, // 5. Call our _signOut function
+            icon: const Icon(Icons.person_outline),
+            tooltip: 'Profile',
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (context) => const ProfileScreen(),
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(8.0),
+            child: TextField(
+              controller: _searchController,
+              decoration: InputDecoration(
+                hintText: 'Search products...',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _searchQuery.isNotEmpty
+                    ? IconButton(
+                  icon: const Icon(Icons.clear),
+                  onPressed: () {
+                    _searchController.clear();
+                  },
+                )
+                    : null,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(25.0),
+                  borderSide: BorderSide.none,
+                ),
+                filled: true,
+                fillColor: Colors.grey.shade200,
+              ),
+            ),
+          ),
+
+          _buildCustomPriceFilter(),
+
+          Expanded(
+            child: StreamBuilder<QuerySnapshot>(
+              stream: FirebaseFirestore.instance.collection('products').snapshots(),
+              builder: (context, snapshot) {
+                if (!snapshot.hasData) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+
+                final allProducts = snapshot.data!.docs;
+
+                final filteredProducts = allProducts.where((productDoc) {
+                  final productData = productDoc.data() as Map<String, dynamic>;
+                  final name = (productData['name'] as String? ?? '').toLowerCase();
+
+                  final price = (productData['price'] is num) ? productData['price'].toDouble() : 0.0;
+
+                  final nameMatches = name.contains(_searchQuery);
+
+                  bool priceMatches = true;
+
+                  if (_minPriceFilter != null && price < _minPriceFilter!) {
+                    priceMatches = false;
+                  }
+
+                  if (priceMatches && _maxPriceFilter != null && price > _maxPriceFilter!) {
+                    priceMatches = false;
+                  }
+
+                  return nameMatches && priceMatches;
+                }).toList();
+
+                if (filteredProducts.isEmpty) {
+                  return const Center(
+                    child: Text(
+                      'No products found matching the current filters.',
+                      style: TextStyle(fontSize: 16, color: Colors.grey),
+                    ),
+                  );
+                }
+
+
+                return GridView.builder(
+                  padding: const EdgeInsets.all(8),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    childAspectRatio: 0.7,
+                    crossAxisSpacing: 8,
+                    mainAxisSpacing: 8,
+                  ),
+                  itemCount: filteredProducts.length,
+                  itemBuilder: (context, index) {
+                    final productDoc = filteredProducts[index];
+                    final productData = productDoc.data() as Map<String, dynamic>;
+
+                    return ProductCard(
+                      productName: productData['name'],
+                      price: productData['price'],
+                      imageUrl: productData['imageUrl'],
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (context) => ProductDetailScreen(
+                              productData: productData,
+                              productId: productDoc.id,
+                            ),
+                          ),
+                        );
+                      },
+                    );
+                  },
+                );
+              },
+            ),
           ),
         ],
       ),
 
-      body: StreamBuilder<QuerySnapshot>(
-
-        // 2. This is our query to Firestore
-        stream: FirebaseFirestore.instance
-            .collection('products')
-            .orderBy('createdAt', descending: true) // 3. Show newest first
-            .snapshots(),
-
-        // 4. The builder runs every time new data arrives from the stream
+      floatingActionButton: _userRole == 'user'
+          ? StreamBuilder<DocumentSnapshot>(
+        stream: _firestore.collection('chats').doc(_currentUser!.uid).snapshots(),
         builder: (context, snapshot) {
-
-          // 5. STATE 1: While data is loading
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
+          int unreadCount = 0;
+          if (snapshot.hasData && snapshot.data!.exists) {
+            final data = snapshot.data!.data();
+            if (data != null) {
+              unreadCount = (data as Map<String, dynamic>)['unreadByUserCount'] ?? 0;
+            }
           }
 
-          // 6. STATE 2: If an error occurs
-          if (snapshot.hasError) {
-            return Center(child: Text('Error: ${snapshot.error}'));
-          }
-
-          // 7. STATE 3: If there's no data (or no products)
-          if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-            return const Center(
-              child: Text('No products found. Add some in the Admin Panel!'),
-            );
-          }
-
-          // 8. STATE 4: We have data!
-          // Get the list of product documents from the snapshot
-          final products = snapshot.data!.docs;
-
-          // 9. Use GridView.builder for a 2-column grid
-          return GridView.builder(
-            padding: const EdgeInsets.all(10.0),
-
-            // 10. This configures the grid
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2, // 2 columns
-              crossAxisSpacing: 10, // Horizontal space between cards
-              mainAxisSpacing: 10, // Vertical space between cards
-              childAspectRatio: 3 / 4, // Makes cards taller than wide
-            ),
-
-            itemCount: products.length,
-            itemBuilder: (context, index) {
-              // 11. Get the data for one product
-              final productDoc = products[index];
-              final productData = productDoc.data() as Map<String, dynamic>;
-
-              // 12. Return our custom ProductCard widget!
-              return ProductCard(
-                productName: productData['name'],
-                price: productData['price'],
-                imageUrl: productData['imageUrl'],
-
-                onTap: () {
-                  // 5. Navigate to the new screen
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (context) => ProductDetailScreen(
-                        // 6. Pass the data to the new screen
-                        productData: productData,
-                        productId: productDoc.id, // 7. Pass the unique ID!
-                      ),
+          return Badge(
+            label: Text('$unreadCount'),
+            isLabelVisible: unreadCount > 0,
+            child: FloatingActionButton.extended(
+              icon: const Icon(Icons.support_agent),
+              label: const Text('Contact Admin'),
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (context) => ChatScreen(
+                      chatRoomId: _currentUser!.uid,
                     ),
-                  );
-                },
-              );
-            },
+                  ),
+                );
+              },
+            ),
           );
         },
-      ),
+      )
+          : null,
     );
   }
 }
-
-
-
-
-
